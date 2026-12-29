@@ -1,31 +1,30 @@
 # Self-RAG (Self-Reflective RAG)
 
-A single-file **Self-Reflective RAG** pipeline built with **LangGraph**, **LangChain**, **FAISS**, and **Google Gemini** (`self_rag.py`). Instead of a single retrieve-and-generate pass, the workflow adaptively decides whether to retrieve, filters documents for relevance, verifies grounding (`IsSUP`) with evidence quotes, checks usefulness (`IsUSE`), and retries under explicit caps.
+A single-file **Self-Reflective RAG** pipeline built with **LangGraph**, **LangChain**, **FAISS**, and **Google Gemini** (`self_rag.py`). It adaptively decides whether to retrieve, filters documents for relevance, checks grounding (`IsSUP`), evaluates usefulness (`IsUSE`), and retries under explicit caps.
 
 ## Graph
 
 ```mermaid
 flowchart TD
-    START([START]) --> decide[decide_retrieval]
-    decide -->|need_retrieval = False| direct[generate_direct]
-    decide -->|need_retrieval = True| retrieve[retrieve]
-    direct --> END([END])
+    S([START]) --> D{decide_retrieval}
+    D -->|no| GD[generate_direct]
+    D -->|yes| R[retrieve]
+    GD --> E([END])
 
-    retrieve --> rel[is_relevant]
-    rel -->|relevant_docs > 0| gen[generate_from_context]
-    rel -->|relevant_docs == 0| noans[no_answer_found]
-    noans --> END
+    R --> RL{is_relevant}
+    RL -->|yes| GC[generate_from_context]
+    RL -->|no| NA[no_answer_found]
+    NA --> E
 
-    gen --> issup[is_sup]
-    issup -->|fully_supported| isuse[is_use]
-    issup -->|partially_supported / no_support & retries < MAX_RETRIES| revise[revise_answer]
-    issup -->|retries exhausted| isuse
-    revise --> issup
+    GC --> SUP{is_sup}
+    SUP -->|fully| USE{is_use}
+    SUP -->|retry| REV[revise_answer]
+    REV --> SUP
 
-    isuse -->|useful| END
-    isuse -->|not_useful & rewrite_tries < MAX_REWRITE_TRIES| rewrite[rewrite_question]
-    isuse -->|not_useful & retries exhausted| noans
-    rewrite --> retrieve
+    USE -->|useful| E
+    USE -->|rewrite| RW[rewrite_question]
+    USE -->|give up| NA
+    RW --> R
 ```
 
 ## Repository Structure
@@ -58,5 +57,5 @@ GOOGLE_API_KEY=your_google_api_key_here
 
 ## Notes
 
-- **Ingestion & Indexing:** Loads PDFs from `./documents/` via `PyPDFLoader`, splits with `RecursiveCharacterTextSplitter(chunk_size=600, chunk_overlap=150)`, embeds with `gemini-embedding-001`, and retrieves top-`k=4` chunks from FAISS.
-- **Defaults:** The bundled PDFs under `documents/` are dummy reference files for **Acme Cloud Systems**, while the sample `initial_state` and rewrite examples in `self_rag.py` reference **NexaAI**.
+- **Ingestion:** `PyPDFLoader` → `RecursiveCharacterTextSplitter(chunk_size=600, chunk_overlap=150)` → `gemini-embedding-001` → FAISS (`k=4`).
+- **Defaults:** Bundled PDFs are dummy reference files for **Acme Cloud Systems**, while sample `initial_state` and rewrite examples in `self_rag.py` reference **NexaAI**.
