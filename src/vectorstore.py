@@ -6,4 +6,4 @@ load_dotenv()
 
 embeddings = GoogleGenerativeAIEmbeddings(model="gemini-embedding-001")
 vectorstore = FAISS.from_documents(chunks, embeddings)
-retriever = vectorstore.as_retriever(search_kwargs={"k": 3})
+retriever = vectorstore.as_retriever(search_kwargs={"k": 4})
