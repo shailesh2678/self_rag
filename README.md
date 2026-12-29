@@ -2,6 +2,32 @@
 
 A single-file **Self-Reflective RAG** pipeline built with **LangGraph**, **LangChain**, **FAISS**, and **Google Gemini** (`self_rag.py`). Instead of a single retrieve-and-generate pass, the workflow adaptively decides whether to retrieve, filters documents for relevance, verifies grounding (`IsSUP`) with evidence quotes, checks usefulness (`IsUSE`), and retries under explicit caps.
 
+## Graph
+
+```mermaid
+flowchart TD
+    START([START]) --> decide[decide_retrieval]
+    decide -->|need_retrieval = False| direct[generate_direct]
+    decide -->|need_retrieval = True| retrieve[retrieve]
+    direct --> END([END])
+
+    retrieve --> rel[is_relevant]
+    rel -->|relevant_docs > 0| gen[generate_from_context]
+    rel -->|relevant_docs == 0| noans[no_answer_found]
+    noans --> END
+
+    gen --> issup[is_sup]
+    issup -->|fully_supported| isuse[is_use]
+    issup -->|partially_supported / no_support & retries < MAX_RETRIES| revise[revise_answer]
+    issup -->|retries exhausted| isuse
+    revise --> issup
+
+    isuse -->|useful| END
+    isuse -->|not_useful & rewrite_tries < MAX_REWRITE_TRIES| rewrite[rewrite_question]
+    isuse -->|not_useful & retries exhausted| noans
+    rewrite --> retrieve
+```
+
 ## Repository Structure
 
 ```text
@@ -15,15 +41,6 @@ project-1/
 ├── README.md
 └── self_rag.py
 ```
-
-## Graph Flow
-
-- **Ingestion & Indexing:** Loads PDFs from `./documents/` via `PyPDFLoader`, splits them with `RecursiveCharacterTextSplitter(chunk_size=600, chunk_overlap=150)`, embeds with `gemini-embedding-001`, and retrieves top-`k=4` chunks from FAISS.
-- **Adaptive Routing (`decide_retrieval`):** Uses `RetrieveDecision` structured output to route to `generate_direct` or `retrieve`.
-- **Relevance Filtering (`is_relevant`):** Filters chunks using `RelevanceDecision`; routes to `no_answer_found` if none match.
-- **Generation (`generate_from_context`):** Produces an answer from the relevant chunks.
-- **Grounding & Revision (`is_sup` / `revise_answer`):** Grades support (`fully_supported`, `partially_supported`, `no_support`) via `IsSUPDecision` and revises up to `MAX_RETRIES = 10`.
-- **Usefulness & Rewrite (`is_use` / `rewrite_question`):** Evaluates usefulness via `IsUSEDecision` and rewrites `retrieval_query` up to `MAX_REWRITE_TRIES = 3` before falling back to `no_answer_found`.
 
 ## Setup & Run
 
@@ -41,4 +58,5 @@ GOOGLE_API_KEY=your_google_api_key_here
 
 ## Notes
 
-- The bundled PDFs under `documents/` are dummy reference files for **Acme Cloud Systems**, while the sample `initial_state` and rewrite examples in `self_rag.py` reference **NexaAI**.
+- **Ingestion & Indexing:** Loads PDFs from `./documents/` via `PyPDFLoader`, splits with `RecursiveCharacterTextSplitter(chunk_size=600, chunk_overlap=150)`, embeds with `gemini-embedding-001`, and retrieves top-`k=4` chunks from FAISS.
+- **Defaults:** The bundled PDFs under `documents/` are dummy reference files for **Acme Cloud Systems**, while the sample `initial_state` and rewrite examples in `self_rag.py` reference **NexaAI**.
